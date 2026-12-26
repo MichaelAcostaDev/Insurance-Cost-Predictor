@@ -63,6 +63,19 @@ Target:
 
 The trained model is serialized with Joblib and loaded by the Flask application to provide instant predictions.
 
+### Model evaluation
+
+The linear regression model is evaluated with:
+
+- MAE (Mean Absolute Error)
+- RMSE (Root Mean Squared Error)
+- R² (Coefficient of Determination)
+- A reproducible 80/20 train-test split
+- 5-fold shuffled cross-validation
+- A `DummyRegressor` mean baseline
+
+During startup, the service calculates training, test, cross-validation, and baseline metrics. The final serialized model is then fitted on the complete dataset for predictions. This keeps holdout results separate from the final production fit and avoids reporting training R² as generalization performance.
+
 ---
 
 ## 🚀 Getting Started

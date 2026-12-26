@@ -5,8 +5,10 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 import pandas as pd
+from sklearn.dummy import DummyRegressor
 from sklearn.linear_model import LinearRegression
-from sklearn.model_selection import train_test_split
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.model_selection import KFold, cross_validate, train_test_split
 
 
 class InsuranceModelService:
@@ -16,6 +18,7 @@ class InsuranceModelService:
         self.model_path = Path(model_path or base_dir / "model.joblib")
         self.storage_path = Path(storage_path).resolve() if storage_path else None
         self.model: Optional[LinearRegression] = None
+        self.evaluation: Dict[str, Any] = {}
         self._initialize()
 
     def _initialize(self) -> None:
@@ -24,12 +27,6 @@ class InsuranceModelService:
             self._ensure_storage_file()
 
     def _load_or_train_model(self) -> None:
-        if self.model_path.exists():
-            import joblib
-
-            self.model = joblib.load(self.model_path)
-            return
-
         self.model = self._train_model()
         import joblib
 
@@ -45,11 +42,70 @@ class InsuranceModelService:
 
         x = df.drop(columns="charges")
         y = df["charges"]
-        x_train, _, y_train, _ = train_test_split(x, y, test_size=0.2, random_state=42)
+        x_train, x_test, y_train, y_test = train_test_split(
+            x,
+            y,
+            test_size=0.2,
+            random_state=42,
+        )
 
-        reg = LinearRegression()
-        reg.fit(x_train, y_train)
-        return reg
+        model = LinearRegression()
+        model.fit(x_train, y_train)
+        self.evaluation = self.evaluate_model(model, x_train, y_train, x_test, y_test)
+
+        model.fit(x, y)
+        return model
+
+    def evaluate_model(
+        self,
+        model: LinearRegression,
+        x_train: pd.DataFrame,
+        y_train: pd.Series,
+        x_test: pd.DataFrame,
+        y_test: pd.Series,
+    ) -> Dict[str, Any]:
+        train_predictions = model.predict(x_train)
+        test_predictions = model.predict(x_test)
+
+        baseline = DummyRegressor(strategy="mean")
+        baseline.fit(x_train, y_train)
+        baseline_predictions = baseline.predict(x_test)
+
+        cv = KFold(n_splits=5, shuffle=True, random_state=42)
+        cv_scores = cross_validate(
+            LinearRegression(),
+            pd.concat([x_train, x_test], axis=0),
+            pd.concat([y_train, y_test], axis=0),
+            cv=cv,
+            scoring={
+                "mae": "neg_mean_absolute_error",
+                "rmse": "neg_root_mean_squared_error",
+                "r2": "r2",
+            },
+        )
+
+        return {
+            "train": self._metrics(y_train, train_predictions),
+            "test": self._metrics(y_test, test_predictions),
+            "baseline": self._metrics(y_test, baseline_predictions),
+            "cross_validation": {
+                "folds": 5,
+                "mae_mean": float(-cv_scores["test_mae"].mean()),
+                "mae_std": float(cv_scores["test_mae"].std()),
+                "rmse_mean": float(-cv_scores["test_rmse"].mean()),
+                "rmse_std": float(cv_scores["test_rmse"].std()),
+                "r2_mean": float(cv_scores["test_r2"].mean()),
+                "r2_std": float(cv_scores["test_r2"].std()),
+            },
+        }
+
+    @staticmethod
+    def _metrics(y_true: pd.Series, predictions: pd.Series | Any) -> Dict[str, float]:
+        return {
+            "mae": float(mean_absolute_error(y_true, predictions)),
+            "rmse": float(mean_squared_error(y_true, predictions) ** 0.5),
+            "r2": float(r2_score(y_true, predictions)),
+        }
 
     def _prepare_dataframe(self, df: pd.DataFrame) -> pd.DataFrame:
         expected_columns = {"age", "sex", "bmi", "children", "smoker", "region", "charges"}
