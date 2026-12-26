@@ -9,6 +9,9 @@ from sklearn.dummy import DummyRegressor
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import KFold, cross_validate, train_test_split
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder
 
 
 class InsuranceModelService:
@@ -17,7 +20,7 @@ class InsuranceModelService:
         self.data_path = Path(data_path or base_dir / "insurance.csv")
         self.model_path = Path(model_path or base_dir / "model.joblib")
         self.storage_path = Path(storage_path).resolve() if storage_path else None
-        self.model: Optional[LinearRegression] = None
+        self.model: Optional[Pipeline] = None
         self.evaluation: Dict[str, Any] = {}
         self._initialize()
 
@@ -33,7 +36,7 @@ class InsuranceModelService:
         self.model_path.parent.mkdir(parents=True, exist_ok=True)
         joblib.dump(self.model, self.model_path)
 
-    def _train_model(self) -> LinearRegression:
+    def _train_model(self) -> Pipeline:
         df = pd.read_csv(self.data_path, on_bad_lines="skip", engine="python")
         if df.empty:
             raise ValueError("El dataset no contiene filas válidas para entrenar el modelo.")
@@ -49,16 +52,33 @@ class InsuranceModelService:
             random_state=42,
         )
 
-        model = LinearRegression()
+        model = self._build_pipeline()
         model.fit(x_train, y_train)
         self.evaluation = self.evaluate_model(model, x_train, y_train, x_test, y_test)
 
         model.fit(x, y)
         return model
 
+    @staticmethod
+    def _build_pipeline() -> Pipeline:
+        numerical_features = ["age", "bmi", "children"]
+        categorical_features = ["sex", "smoker", "region"]
+        preprocessor = ColumnTransformer(
+            transformers=[
+                ("categorical", OneHotEncoder(handle_unknown="ignore"), categorical_features),
+                ("numerical", "passthrough", numerical_features),
+            ]
+        )
+        return Pipeline(
+            steps=[
+                ("preprocessor", preprocessor),
+                ("regressor", LinearRegression()),
+            ]
+        )
+
     def evaluate_model(
         self,
-        model: LinearRegression,
+        model: Pipeline,
         x_train: pd.DataFrame,
         y_train: pd.Series,
         x_test: pd.DataFrame,
@@ -73,7 +93,7 @@ class InsuranceModelService:
 
         cv = KFold(n_splits=5, shuffle=True, random_state=42)
         cv_scores = cross_validate(
-            LinearRegression(),
+            self._build_pipeline(),
             pd.concat([x_train, x_test], axis=0),
             pd.concat([y_train, y_test], axis=0),
             cv=cv,
@@ -113,11 +133,7 @@ class InsuranceModelService:
             missing = expected_columns.difference(df.columns)
             raise ValueError(f"Missing required columns in dataset: {sorted(missing)}")
 
-        df = df.copy()
-        df["sex"] = df["sex"].map({"male": 0, "female": 1}).fillna(0).astype(int)
-        df["smoker"] = df["smoker"].map({"yes": 1, "no": 0}).fillna(0).astype(int)
-        df["region"] = df["region"].map({"southeast": 0, "southwest": 1, "northeast": 2, "northwest": 3}).fillna(0).astype(int)
-        return df
+        return df.copy()
 
     def _ensure_storage_file(self) -> None:
         self.storage_path.parent.mkdir(parents=True, exist_ok=True)
@@ -158,11 +174,11 @@ class InsuranceModelService:
     def _encode_features(self, payload: Dict[str, Any]) -> pd.DataFrame:
         data = {
             "age": [self._parse_float(payload.get("age"), default=0.0)],
-            "sex": [self._encode_sex(payload.get("sex"))],
+            "sex": [self._decode_sex(payload.get("sex"))],
             "bmi": [self._parse_float(payload.get("bmi"), default=0.0)],
             "children": [self._parse_int(payload.get("children"), default=0)],
-            "smoker": [self._encode_smoker(payload.get("smoker"))],
-            "region": [self._encode_region(payload.get("region"))],
+            "smoker": [self._decode_smoker(payload.get("smoker"))],
+            "region": [self._decode_region(payload.get("region"))],
         }
         return pd.DataFrame(data)[["age", "sex", "bmi", "children", "smoker", "region"]]
 

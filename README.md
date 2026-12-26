@@ -10,7 +10,7 @@ Insurance Cost Predictor estimates an individual's insurance premium based on pe
 
 The project demonstrates a complete Machine Learning workflow, from data preprocessing and model training to deploying an interactive web application.
 
-Instead of remaining as a Jupyter Notebook, the trained model is integrated into a production-ready Flask application with a responsive user interface.
+Instead of remaining as a Jupyter Notebook, the trained model is integrated into an **end-to-end machine learning portfolio project** built with Flask and a responsive user interface.
 
 ---
 
@@ -25,7 +25,7 @@ Instead of remaining as a Jupyter Notebook, the trained model is integrated into
 - CSV prediction logging
 - Pre-trained model (.joblib)
 - Docker support
-- Ready for deployment
+- Reproducible model evaluation
 
 ---
 
@@ -75,6 +75,19 @@ The linear regression model is evaluated with:
 - A `DummyRegressor` mean baseline
 
 During startup, the service calculates training, test, cross-validation, and baseline metrics. The final serialized model is then fitted on the complete dataset for predictions. This keeps holdout results separate from the final production fit and avoids reporting training R² as generalization performance.
+
+| Model | MAE | RMSE | R² |
+|---|---:|---:|---:|
+| Mean baseline | 9,595.46 | 12,894.49 | -0.0174 |
+| Linear regression (train) | 4,076.28 | 6,042.10 | 0.7425 |
+| Linear regression (test) | 4,310.53 | 5,984.89 | 0.7808 |
+| Linear regression (5-fold CV mean) | 4,193.46 | 6,066.29 | 0.7487 |
+
+The 5-fold cross-validation metrics include the mean MAE, RMSE, and R² across folds. The preprocessing pipeline uses `ColumnTransformer` and `OneHotEncoder` for `sex`, `smoker`, and `region`, while preserving `age`, `bmi`, and `children` as numerical features.
+
+## Interface
+
+![Insurance Cost Predictor interface](docs/interface.png)
 
 ---
 
