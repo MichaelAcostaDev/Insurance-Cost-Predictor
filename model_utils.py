@@ -30,11 +30,23 @@ class InsuranceModelService:
             self._ensure_storage_file()
 
     def _load_or_train_model(self) -> None:
+        if self.model_path.exists():
+            import joblib
+
+            try:
+                self.model = joblib.load(self.model_path)
+                return
+            except Exception:
+                self.model = None
+
         self.model = self._train_model()
         import joblib
 
         self.model_path.parent.mkdir(parents=True, exist_ok=True)
-        joblib.dump(self.model, self.model_path)
+        try:
+            joblib.dump(self.model, self.model_path)
+        except OSError:
+            pass
 
     def _train_model(self) -> Pipeline:
         df = pd.read_csv(self.data_path, on_bad_lines="skip", engine="python")

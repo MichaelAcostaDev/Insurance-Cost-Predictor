@@ -27,3 +27,5 @@ build/
 .pipcheck/
 predictions.csv
 tracked_prod/
+.vercel/
+.python-version

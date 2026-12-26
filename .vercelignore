@@ -1,0 +1,12 @@
+.git
+.github
+.venv/
+.venv-test/
+.pipcheck/
+__pycache__/
+*.pyc
+*.pyo
+docs/
+script.ipynb
+simulate_prod.py
+tracked_prod/
